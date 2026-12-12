@@ -31,5 +31,10 @@
   // Without a postCreateCommand, Codespaces runs Oryx, which ran `npm install` and `npm run build`
   // on the app repo: 913 MB of node_modules that the phone never uses (measured 7 Dec 2026).
   "postCreateCommand": "echo 'emuly: skip Oryx'",
-  "postStartCommand": "bash -c 'f=\"$HOME/emuly/scripts/autostart.sh\"; [ -f \"$f\" ] && bash \"$f\"; exit 0'"
+  // A private browser UI for this fork. GitHub authentication protects the forwarded port.
+  "forwardPorts": [6080],
+  "portsAttributes": {
+    "6080": { "label": "Android phone", "onAutoForward": "silent", "visibility": "private" }
+  },
+  "postStartCommand": "bash -c 'f=\"$HOME/emuly/scripts/autostart.sh\"; [ -f \"$f\" ] && bash \"$f\"; bash phone/cloud/autostart.sh; exit 0'"
 }
