@@ -12,5 +12,7 @@ if ! timeout 4 adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null
     setsid nohup bash "$ROOT/cloud_phone_boot.sh" >"$STATE/boot.log" 2>&1 </dev/null &
   fi
 fi
+bash "$ROOT/webrtc_autostart.sh"
 printf 'Cloud phone: http://localhost:6080\n'
+printf 'WebRTC: http://localhost:5173\n'
 exit 0
