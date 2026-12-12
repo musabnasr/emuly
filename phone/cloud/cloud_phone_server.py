@@ -4,11 +4,16 @@ import subprocess
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from urllib.parse import urlparse
 
 ADB = "/opt/android-sdk/platform-tools/adb"
 SERIAL = "emulator-5554"
+BOOT_SCRIPT = Path(__file__).with_name("cloud_phone_boot.sh")
+BOOT_LOG = Path.home() / "cloud-phone" / "boot.log"
 CAPTURE_LOCK = threading.Lock()
+BOOT_LOCK = threading.Lock()
+BOOT_PROCESS = None
 
 HTML = r'''<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
@@ -38,6 +43,37 @@ def adb(*args, timeout=15, binary=False):
                           stderr=subprocess.PIPE, timeout=timeout, check=True,
                           text=not binary).stdout
 
+def android_ready():
+    try:
+        return adb("shell", "getprop", "sys.boot_completed", timeout=5).strip() == "1"
+    except Exception:
+        return False
+
+def start_android_if_needed():
+    global BOOT_PROCESS
+    if android_ready():
+        return
+    with BOOT_LOCK:
+        if BOOT_PROCESS is not None and BOOT_PROCESS.poll() is None:
+            return
+        BOOT_LOG.parent.mkdir(parents=True, exist_ok=True)
+        log = BOOT_LOG.open("ab")
+        try:
+            BOOT_PROCESS = subprocess.Popen(
+                ["bash", str(BOOT_SCRIPT)],
+                stdin=subprocess.DEVNULL,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                start_new_session=True,
+            )
+        finally:
+            log.close()
+
+def monitor_android():
+    while True:
+        start_android_if_needed()
+        time.sleep(15)
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "CloudPhone/1"
     def log_message(self, fmt, *args):
@@ -64,8 +100,8 @@ class Handler(BaseHTTPRequestHandler):
                 body=f"Android unavailable: {type(e).__name__}".encode(); self.send_response(503); self.send_header("Content-Type","text/plain"); self.send_header("Content-Length",str(len(body))); self.end_headers(); self.wfile.write(body)
             return
         if path == "/health":
-            try: ready=adb("shell","getprop","sys.boot_completed",timeout=5).strip()=="1"
-            except Exception: ready=False
+            ready=android_ready()
+            if not ready: start_android_if_needed()
             body=json.dumps({"ready":ready}).encode(); self.headers_common("application/json",len(body)); self.wfile.write(body); return
         self.send_error(404)
     def do_POST(self):
@@ -92,4 +128,5 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     print("Cloud phone UI listening on 0.0.0.0:6080", flush=True)
+    threading.Thread(target=monitor_android, name="android-monitor", daemon=True).start()
     ThreadingHTTPServer(("0.0.0.0",6080),Handler).serve_forever()

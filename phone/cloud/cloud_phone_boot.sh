@@ -24,7 +24,7 @@ mkdir -p "$HOME/cloud-phone"
 setsid "$SDK/emulator/emulator" -avd "$AVD" \
   -no-window -no-boot-anim -gpu swiftshader -no-metrics \
   -feature -Vulkan -camera-back none -camera-front none \
-  -port 5554 -no-snapshot >"$LOG" 2>&1 </dev/null &
+  -port 5554 -no-snapshot >"$LOG" 2>&1 </dev/null 9>&- &
 echo $! > "$HOME/cloud-phone/emulator.pid"
 for _ in $(seq 1 600); do
   if timeout 5 "$ADB" -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then
